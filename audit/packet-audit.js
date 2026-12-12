@@ -5,7 +5,8 @@ function networkRaster(result, name) {
 }
 
 export function checkIdentity(single, split) {
-  for (const name of ['first_map', 'changed_period', 'first_detail']) {
+  for (const name of ['first_map', 'changed_period', 'first_detail',
+    'station_first_plot', 'station_second_plot']) {
     const one = networkRaster(single, name);
     const other = networkRaster(split, name);
     const key = entry => entry.path;

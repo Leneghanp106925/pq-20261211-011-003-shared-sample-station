@@ -1,16 +1,20 @@
 import {plots} from '../imagery/region.js';
 import {judge, outcomes} from '../assessment/explain.js';
 import {demand, item, word} from '../assessment/input.js';
-import {currentReview, currentVisit, stage} from '../survey/records.js';
+import {currentReview, currentVisit, stage, resolveObservation} from '../survey/records.js';
+import {stationEvidence, asObservation, stationSummary} from '../survey/stations.js';
 
 export function selectedPlot(state, id) {
   const shape = item(plots, id, '图斑');
   const plot = state.plots[id];
-  const status = stage(plot);
-  const observation = currentVisit(plot);
+  const status = stage(state, id, plot);
+  const visit = currentVisit(plot);
+  const station = !visit ? stationEvidence(state, id) : null;
+  const observation = visit ?? asObservation(station);
   const evaluation = judge(shape, observation);
   return {
-    shape, status, revision: plot.revision, observation, evaluation,
+    shape, status, revision: plot.revision, observation,
+    station: stationSummary(state, id), evaluation,
     review: currentReview(plot), previousReview: plot.review,
     history: plot.history, visits: plot.visits,
   };
@@ -20,7 +24,7 @@ export function summary(state) {
   return Object.keys(plots).map(id => {
     const plot = state.plots[id];
     const review = currentReview(plot);
-    return {id, stage: stage(plot), result: review?.result ?? null, revision: plot.revision};
+    return {id, stage: stage(state, id, plot), result: review?.result ?? null, revision: plot.revision};
   });
 }
 
@@ -65,9 +69,9 @@ export function report(data) {
     return '"' + escaped.replaceAll('"', '""') + '"';
   };
   return [
-    ['成果编号', '图斑', '判读结果', '观测日', '判读记录', '说明'],
+    ['成果编号', '图斑', '判读结果', '观测日', '判读记录', '说明', '现场原号'],
     ...data.rows.map(row => [data.id, row.label, outcomes[row.review.result],
-      row.observation.day, row.review.revision, row.review.explanation]),
+      row.observation.day, row.review.revision, row.review.explanation, row.observation.id]),
   ].map(row => row.map(quote).join(',')).join('\r\n') + '\r\n';
 }
 

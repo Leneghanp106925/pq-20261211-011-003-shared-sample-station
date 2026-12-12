@@ -2,6 +2,15 @@ import {action, e, section, select} from './dom.js';
 import {surface, paint, caption} from './draw.js';
 import {renderTiles} from './tile-batch.js';
 
+function stationCard(board, go) {
+  if (!board.stations?.length) return null;
+  return e('li', {class: 'card station-card'}, e('div', {},
+    e('h3', {}, board.stations[0].label),
+    e('p', {class: 'secondary'}, '覆盖 ' +
+      board.stations[0].plots.map(id => board.plots.find(plot => plot.id === id).label).join('、'))),
+    action('登记共用测站观察', () => go({view: 'survey', station: board.stations[0].id})));
+}
+
 export async function scene({board, period, signal, go}) {
   const span = board.width * board.tileWidth;
   const label = board.periods.find(item => item.id === period).label;
@@ -17,5 +26,5 @@ export async function scene({board, period, signal, go}) {
       return e('li', {class: 'card'}, e('div', {}, e('h3', {}, caption(plot)),
         e('p', {}, found.stage + (found.result ? ' · ' + board.outcomes[found.result] : ''))),
         action('打开 ' + plot.label, () => go({view: 'detail', id: plot.id})));
-    })));
+    }), stationCard(board, go)));
 }

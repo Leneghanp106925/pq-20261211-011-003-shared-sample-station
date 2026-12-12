@@ -10,6 +10,20 @@ async function read(page, path) {
   return response.json();
 }
 
+async function waitForJson(page, path, predicate, tries = 20) {
+  let last;
+  for (let index = 0; index < tries; index++) {
+    const response = await page.request.get(path);
+    if (response.ok()) {
+      const body = await response.json();
+      if (!predicate || predicate(body)) return body;
+      last = body;
+    }
+    await page.waitForTimeout(150);
+  }
+  assert.fail('等待数据超时 ' + path + ' ' + JSON.stringify(last ?? null));
+}
+
 async function pixel(page, name) {
   const surface = page.getByRole('img', {name});
   return surface.evaluate(canvas => [...canvas.getContext('2d').getImageData(3, 4, 1, 1).data]);
@@ -65,6 +79,121 @@ async function download(page, id) {
   data.setEncoding('utf8');
   for await (const piece of data) text += piece;
   return text;
+}
+
+async function stationScope(page, measure) {
+  page.setDefaultTimeout(20000);
+  const shared = ['梯田北缘', '芦苇浅滩'];
+  const detailTiles = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.pathname.startsWith('/api/raster/detail/')) detailTiles.push(url.pathname);
+  });
+  await button(page, '区域图斑').click();
+  await heading(page, '区域图斑').waitFor();
+  await button(page, '登记共用测站观察').click();
+  await heading(page, '边界合成测站 · 共用测站').waitFor();
+  await measure('station_form');
+
+  await field(page, '观测日').fill('4');
+  await field(page, '地面信号').selectOption('loss');
+  await field(page, '观察方式').selectOption('direct');
+  await field(page, '记录人').fill('现场核对岗');
+  await field(page, '地面说明').fill('边界合成测站一次现场观察');
+  await field(page, '梯田北缘 代表像元（共 576）').fill('512');
+  await field(page, '芦苇浅滩 代表像元（共 576）').fill('300');
+  await button(page, '登记测站观察并确认适用区域').click();
+  await page.getByText('S-001').first().waitFor();
+  const record = await waitForJson(page, '/api/station/S-001',
+    body => body.record?.id === 'S-001');
+  assert.deepEqual(record.record.scope.map(part => [part.plot, part.represented, part.eligible]),
+    [['terrace', 512, true], ['reeds', 300, false]]);
+  await measure('station_register');
+
+  for (const [index, label] of shared.entries()) {
+    // 现场从区域图分别打开共用测站旁的两个图斑，来源链路可查
+    await button(page, '返回区域图斑').click();
+    await heading(page, '区域图斑').waitFor();
+    await button(page, '打开 ' + label).click();
+    await page.getByRole('table', {name: '共用合成测站'}).waitFor();
+    const cell = page.getByRole('row').filter({hasText: 'S-001'});
+    await cell.waitFor();
+    const plotId = index === 0 ? 'terrace' : 'reeds';
+    const view = await read(page, '/api/plot/' + plotId);
+    assert.ok(view.station.some(item => item.id === 'S-001'));
+    if (index === 0) {
+      // 梯田北缘已有图斑自有现场记录，自有记录优先，测站仍按同一原号可查
+      assert.equal(view.observation.id, 'terrace:2');
+      await measure('station_first_plot');
+    } else {
+      assert.equal(view.observation.id, 'S-001');
+      assert.equal(view.evaluation.reason, 'station_limited');
+    }
+  }
+  await measure('station_second_plot');
+  assert.deepEqual([...new Set(detailTiles)].sort(),
+    ['/api/raster/detail/early/1/1', '/api/raster/detail/early/2/1',
+      '/api/raster/detail/late/1/1', '/api/raster/detail/late/2/1'].sort());
+  return {record: record.record, detailTiles: [...new Set(detailTiles)].sort()};
+}
+
+async function stationJudgement(page, measure) {
+  page.setDefaultTimeout(20000);
+  await button(page, '填写地面记录及判读').click();
+  await heading(page, '芦苇浅滩 · 地面核验').waitFor();
+  await page.getByRole('row').filter({hasText: '代表不足'}).waitFor();
+  await field(page, '判读结果').selectOption('unresolved');
+  await field(page, '判读人').fill('比对席');
+  await field(page, '判读说明').fill('测站仅覆盖部分像元，列待核理由');
+  await button(page, '确认判读').click();
+  await page.getByText('本版判读已登记 · 测站仅覆盖部分像元，列待核理由', {exact: true}).waitFor();
+  await measure('station_reeds_review');
+
+  // 梯田北缘以自有现场记录完成判读，测站作可查旁证，结论不被推翻
+  await button(page, '返回影像对照').click();
+  await button(page, '返回区域图斑').click();
+  await button(page, '打开 梯田北缘').click();
+  await button(page, '填写地面记录及判读').click();
+  await heading(page, '梯田北缘 · 地面核验').waitFor();
+  await page.getByRole('row').filter({hasText: '可补证'}).waitFor();
+  await page.getByText('本版判读已登记', {exact: false}).waitFor();
+  await measure('station_terrace_review');
+
+  await button(page, '成果签发').click();
+  await heading(page, '成果签发').waitFor();
+  await page.getByRole('checkbox', {name: '梯田北缘', exact: true}).check();
+  await page.getByRole('checkbox', {name: '芦苇浅滩', exact: true}).check();
+  await field(page, '成果标题').fill('共用测站边界成果');
+  await field(page, '发布岗位').fill('区域审读岗');
+  await button(page, '签发成果').click();
+  await heading(page, 'A-003 · 共用测站边界成果').waitFor();
+  await page.getByRole('row').filter({hasText: 'S-001'}).waitFor();
+  await measure('station_edition');
+  const edition = await read(page, '/api/editions/A-003');
+  const original = Object.fromEntries(edition.rows.map(row => [row.id, row.observation.id]));
+  assert.equal(original.reeds, 'S-001');
+  assert.match(original.terrace, /^terrace:/u);
+
+  await button(page, '区域图斑').click();
+  await button(page, '登记共用测站观察').click();
+  await field(page, '测站观察原号').fill('S-001');
+  await field(page, '不再适用的图斑').selectOption('reeds');
+  await button(page, '边界校核：撤销测站适用区域').click();
+  const reeds = await waitForJson(page, '/api/plot/reeds',
+    body => body.station?.[0]?.applicable === false);
+  await measure('station_recheck');
+  const terrace = await read(page, '/api/plot/terrace');
+  assert.equal(reeds.status, '待重判');
+  assert.equal(reeds.observation, null);
+  assert.equal(reeds.station[0].applicable, false);
+  assert.equal(terrace.status, '已判读');
+  assert.equal(terrace.observation.id, original.terrace);
+  const archived = await read(page, '/api/editions/A-003/plots/reeds');
+  assert.equal(archived.row.observation.id, 'S-001');
+  const csv = await (await page.request.get('/api/editions/A-003.csv')).text();
+  assert.match(csv, /"S-001"\r\n/u);
+  await measure('station_archive');
+  return {reeds, terrace, archived, edition};
 }
 
 export async function inspectWatershed(page, measure) {
@@ -128,5 +257,8 @@ export async function inspectWatershed(page, measure) {
   await measure('archived_edition');
   const observation = await read(page, '/api/plot/terrace');
   assert.equal(observation.visits.length, 2);
-  return {first, last, diff, old, observation, archive};
+  const stationScopeResult = await stationScope(page, measure);
+  const stationJudgementResult = await stationJudgement(page, measure);
+  return {first, last, diff, old, observation, archive,
+    stationScope: stationScopeResult, station: stationJudgementResult};
 }

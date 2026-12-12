@@ -1,6 +1,7 @@
 import {plots} from '../imagery/region.js';
 import {judge, outcomes} from '../assessment/explain.js';
 import {demand, int, item, word} from '../assessment/input.js';
+import {stationBlank, stationEvidence, stationSummary, asObservation} from './stations.js';
 
 const methods = ['direct', 'inferred'];
 const directions = ['loss', 'gain', 'stable'];
@@ -8,8 +9,9 @@ const directions = ['loss', 'gain', 'stable'];
 export function blank() {
   return {
     sequence: 0, nextEdition: 1, editions: {},
+    stations: stationBlank(),
     plots: Object.fromEntries(Object.keys(plots).map(id => [id, {
-      revision: 0, visits: [], review: null, history: [],
+      revision: 0, visits: [], events: [], review: null, history: [],
     }])),
   };
 }
@@ -22,8 +24,21 @@ export function currentVisit(plot) {
   return plot.visits.at(-1) ?? null;
 }
 
-export function stage(plot) {
-  if (!currentVisit(plot)) return '未采录';
+export function resolveObservation(state, plotId, id) {
+  const plot = state.plots[plotId];
+  const visit = plot.visits.find(item => item.id === id);
+  if (visit) return {kind: 'visit', observation: visit};
+  const record = state.stations?.records?.[id];
+  if (record) {
+    const evidence = stationEvidence(state, plotId);
+    if (evidence?.id === id) return {kind: 'station', observation: asObservation(evidence)};
+  }
+  return null;
+}
+
+export function stage(state, id, plot = state.plots[id]) {
+  const hadRecord = currentVisit(plot) || stationSummary(state, id).length > 0;
+  if (!hadRecord) return '未采录';
   if (currentReview(plot)) return '已判读';
   return plot.review ? '待重判' : '待判读';
 }
@@ -42,6 +57,7 @@ export function visit(state, input, at) {
   plot.revision++;
   const id = shape.id + ':' + plot.revision;
   plot.visits.push({id, day, staff, note, result: input.result, confidence: input.confidence, at});
+  plot.events.push({kind: 'visit', at, id, revision: plot.revision});
   plot.history.push({kind: 'visit', at, id, revision: plot.revision});
   return {plot: shape.id, visit: id};
 }
@@ -49,7 +65,9 @@ export function visit(state, input, at) {
 export function interpret(state, input, at) {
   const shape = item(plots, input.plot, '图斑');
   const plot = state.plots[shape.id];
-  const observation = currentVisit(plot);
+  const visitSource = currentVisit(plot);
+  const stationSource = !visitSource ? asObservation(stationEvidence(state, shape.id)) : null;
+  const observation = visitSource ?? stationSource;
   demand(observation, 'no_observation', '请先登记地面资料', 409);
   demand(!currentReview(plot), 'already_reviewed', '当前地面资料已完成判读', 409);
   item(outcomes, input.result, '判读信号');
@@ -60,6 +78,7 @@ export function interpret(state, input, at) {
   const explanation = word(input.explanation, '判读说明', 180);
   plot.review = {
     revision: plot.revision, observation: observation.id,
+    observationKind: visitSource ? 'visit' : 'station',
     result: actual.result, reason: actual.reason, author, explanation, at,
   };
   plot.history.push({kind: 'interpret', at, revision: plot.revision, result: actual.result});

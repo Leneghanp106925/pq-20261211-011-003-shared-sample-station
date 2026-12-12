@@ -13,6 +13,12 @@ export const plots = {
   grove: plot('grove', '苗木带', 2, 3, true),
 };
 
+const station = (id, label, stationPlots, pixelCoverage) =>
+  ({id, label, plots: stationPlots, pixelCoverage});
+export const stations = {
+  boundary: station('boundary', '边界合成测站', ['terrace', 'reeds'], {terrace: 512, reeds: 300}),
+};
+
 export function cell(x, y) {
   return Object.values(plots).find(plot => plot.x === x && plot.y === y);
 }
@@ -22,5 +28,6 @@ export function catalog() {
     width: across, tileWidth,
     periods: periods.map(id => ({id, label: periodNames[id]})),
     plots: Object.values(plots).map(({verifiedDetail, ...plot}) => plot),
+    stations: Object.values(stations),
   };
 }

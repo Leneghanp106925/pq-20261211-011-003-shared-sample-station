@@ -22,8 +22,8 @@ function show(data, board, go) {
     e('p', {}, '源工作版 ' + data.basedOn + ' · ' + data.at),
     e('p', {}, '图斑 ' + data.counts.plots + ' · 直接观察 ' + data.counts.directObservations +
       ' · 待核信号 ' + data.counts.unresolved),
-    table('已签发图斑', ['图斑', '观察日', '判读', '证据'], data.rows.map(row => [
-      row.label, row.observation.day, board.outcomes[row.review.result],
+    table('已签发图斑', ['图斑', '观察日', '判读', '现场原号', '证据'], data.rows.map(row => [
+      row.label, row.observation.day, board.outcomes[row.review.result], row.observation.id,
       action('查看 ' + row.label + ' 原证据', () => go({view: 'atlas', edition: data.id, plot: row.id})),
     ])),
     e('a', {href: '/api/editions/' + data.id + '.csv'}, '下载 ' + data.id + ' CSV'),

@@ -20,6 +20,16 @@ function contrast(board, detail) {
   ];
 }
 
+function stationBlock(board, detail) {
+  const rows = detail.station ?? [];
+  if (!rows.length) return null;
+  return table('共用合成测站', ['现场原号', '观测日', '信号', '代表像元', '适用'], rows.map(item => [
+    item.id, item.day, board.outcomes[item.result],
+    item.represented + '/' + item.total,
+    item.applicable ? (item.eligible ? '可补证' : '代表不足待核') : '已撤销适用',
+  ]));
+}
+
 export async function render({board, selected, signal, go}) {
   const data = await fetchView('/api/plot/' + selected.id, signal, {sequence: board.sequence});
   const {shape, observation, review} = data;
@@ -32,8 +42,9 @@ export async function render({board, selected, signal, go}) {
   return section(caption(shape), e('div', {class: 'pair'}, frames.map(frame => frame.figure)),
     changePanel(...frames.map(frame => frame.image)),
     inspectPixels(...frames.map(frame => frame.image)),
-    contrast(board, data), review && e('p', {}, '已判读 · ' + board.outcomes[review.result]),
-    observation && e('p', {}, '第 ' + observation.day + ' 日地面记录 · ' + observation.note),
+    contrast(board, data), stationBlock(board, data),
+    review && e('p', {}, '已判读 · ' + board.outcomes[review.result]),
+    observation && e('p', {}, '取据原号 ' + observation.id + ' · 第 ' + observation.day + ' 日地面记录 · ' + observation.note),
     e('div', {class: 'actions'},
       action('填写地面记录及判读', () => go({view: 'survey', id: shape.id})),
       action('返回区域图斑', () => go({view: 'map'}))));

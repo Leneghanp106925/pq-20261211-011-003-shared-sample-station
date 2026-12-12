@@ -42,14 +42,17 @@ const browser = await chromium.launch({executablePath, args: ['--no-sandbox', '-
 try {
   const single = await evaluate(browser, 'single', files.single);
   const split = await evaluate(browser, 'split', files.split);
-  compareBuilds(single, split);
+  compareBuilds(single, split, files);
   checkIdentity(single, split);
 
   console.log(JSON.stringify({
     browser: browser.version(), viewport: device.viewport, network, rate,
     modes: [single, split].map(({mode, stages, coverage}) => ({mode, stages, coverage})),
     business: {diff: split.business.diff, first: split.business.first, last: split.business.last,
-      recordedVisits: split.business.observation.visits.length},
+      recordedVisits: split.business.observation.visits.length,
+      stationRecord: split.business.stationScope.record.id,
+      stationTiles: split.business.stationScope.detailTiles,
+      recheckPlot: split.business.station.reeds.shape.id},
   }, null, 2));
 } finally {
   await browser.close();

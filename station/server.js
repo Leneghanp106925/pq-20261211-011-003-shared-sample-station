@@ -2,7 +2,7 @@ import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {extname, join} from 'node:path';
-import {demand, Rejection} from '../assessment/input.js';
+import {demand, Rejection, item} from '../assessment/input.js';
 import {archivedPlot, counts} from '../edition/provenance.js';
 import {triage} from '../survey/queue.js';
 import {outcomes, guidance} from '../assessment/explain.js';
@@ -80,6 +80,15 @@ function readService(request, response, url, store) {
     difference(edition(current, searchParams.get('from')), edition(current, searchParams.get('to'))));
   const plot = pathname.match(/^\/api\/plot\/([a-z]+)$/u);
   if (plot) return json(response, 200, {sequence: current.sequence, ...selectedPlot(current, plot[1])});
+  const station = pathname.match(/^\/api\/station\/(S-\d+)$/u);
+  if (station) {
+    const record = item(current.stations.records, station[1], '测站观察');
+    return json(response, 200, {sequence: current.sequence, record});
+  }
+  if (pathname === '/api/stations') {
+    return json(response, 200, {sequence: current.sequence,
+      records: Object.values(current.stations.records)});
+  }
   const archived = pathname.match(/^\/api\/editions\/(A-\d+)\/plots\/([a-z]+)$/u);
   if (archived) return json(response, 200, archivedPlot(current, archived[1], archived[2]));
   const publicId = pathname.match(/^\/api\/editions\/(A-\d+)(\.csv)?$/u);

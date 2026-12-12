@@ -1,6 +1,6 @@
 import {pairedStatistics} from '../imagery/pixels.js';
 
-const minimumCoverage = 0.75;
+export const minimumCoverage = 0.75;
 const threshold = 10;
 
 export const outcomes = {
@@ -34,6 +34,9 @@ export function judge(plot, observation) {
     ground: observation?.result ?? null,
   };
   if (!sources.ground) return {result: 'unresolved', reason: 'awaiting_ground', sources, view};
+  if (observation.origin === 'station' && !observation.eligible) {
+    return {result: 'unresolved', reason: 'station_limited', sources, view};
+  }
   if (sources.ground !== sources.overview) {
     return {result: 'unresolved', reason: 'ground_conflicts', sources, view};
   }
@@ -51,6 +54,7 @@ export const guidance = {
   ground_conflicts: '地面与区域影像不一致',
   detail_conflicts: '细看影像与地面记录冲突',
   low_coverage: '细看覆盖不足，需直接地面观察',
+  station_limited: '共用测站仅覆盖部分有效像元，证据不足须待核',
   matched_all: '三种来源一致',
   ground_fills_gap: '细看有缺口，使用直接地面观察补证',
 };

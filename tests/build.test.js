@@ -43,6 +43,8 @@ test('验收报告对照不同构建资源身份，次序不同但正文口径�
     {name: 'first_map', rasters: [{path: '/t/0', body: 280}, {path: '/t/1', body: 230}]},
     {name: 'changed_period', rasters: [{path: '/t/2', body: 240}]},
     {name: 'first_detail', rasters: [{path: '/t/3', body: 583}]},
+    {name: 'station_first_plot', rasters: [{path: '/t/4', body: 301}, {path: '/t/5', body: 302}]},
+    {name: 'station_second_plot', rasters: [{path: '/t/4', body: 301}, {path: '/t/6', body: 303}]},
   ]};
   const other = structuredClone(data);
   other.stages[0].rasters.reverse();

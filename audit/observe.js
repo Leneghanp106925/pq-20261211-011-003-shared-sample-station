@@ -85,7 +85,7 @@ export async function startMeasure(context, page, files) {
   return {measure, done};
 }
 
-export function compareBuilds(single, split) {
+export function compareBuilds(single, split, files) {
   assert.deepEqual(single.business, split.business);
   const [cold, change, detail, survey, queue, edition, final] = split.stages;
   const names = stage => stage.js.map(item => item.source);
@@ -112,4 +112,26 @@ export function compareBuilds(single, split) {
   assert.deepEqual(names(edition), ['atlas.js']);
   assert.equal(final.js.length, 0);
   assert.ok(single.stages.slice(1).every(item => item.js.length === 0));
+  const stationNames = ['station_form', 'station_register', 'station_first_plot',
+    'station_second_plot', 'station_reeds_review', 'station_terrace_review',
+    'station_edition', 'station_recheck', 'station_archive'];
+  const stationStages = split.stages.filter(stage => stationNames.includes(stage.name));
+  assert.deepEqual(stationStages.map(stage => stage.name), stationNames);
+  // 测站流程复用的面板分块在前段流程已首次加载；按拆包清单核对新增 JS 的实际载荷
+  const surveyChunk = files.split.find(file => file.source === 'survey.js');
+  assert.ok(surveyChunk.size <= 10000, '拆包版新增 JS 实际传输不得超过 10000 字节');
+  assert.ok(surveyChunk.gzip <= 10000);
+  // 测站流程各阶段不引入额外的分块下载（缓存关闭后也不应有新的 JS 源）
+  assert.deepEqual(stationStages.flatMap(stage => stage.js), []);
+  const stationRasters = stationStages
+    .flatMap(stage => stage.rasters.map(item => item.path))
+    .filter(path => path.startsWith('/api/raster/detail/'));
+  assert.ok(stationRasters.every(path =>
+    /^\/api\/raster\/detail\/(?:early|late)\/[12]\/1$/u.test(path)),
+    '测站流程只允许拉取两个相邻图斑的细看瓦片');
+  const expectedTiles = [
+    '/api/raster/detail/early/1/1', '/api/raster/detail/late/1/1',
+    '/api/raster/detail/early/2/1', '/api/raster/detail/late/2/1',
+  ].sort();
+  assert.deepEqual([...new Set(stationRasters)].sort(), expectedTiles);
 }

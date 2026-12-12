@@ -34,6 +34,7 @@ canvas { display: block; width: 100%; image-rendering: pixelated; border: 1px so
 .pair { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .45rem; max-width: 37rem; }
 .plots { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%,20rem),1fr)); gap: .45rem; }
 .card { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: .3rem; border: 1px solid var(--line); padding: .5rem; min-width: 0; }
+.station-card { border-style: dashed; background: #f2f6f8; }
 .scroll { overflow: auto; }
 table { border-collapse: collapse; width: 100%; font-size: .88rem; }
 caption { text-align: left; }

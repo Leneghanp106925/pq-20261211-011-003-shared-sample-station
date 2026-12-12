@@ -5,6 +5,8 @@ export function evidence(data, board, go) {
   const statistics = row.evaluation.view;
   return section(data.id + ' · ' + row.label,
     e('p', {}, '签发工作版 ' + data.basedOn + ' · 当时的地面记录日 ' + row.observation.day),
+    e('p', {}, '现场原号 ' + row.observation.id +
+      (row.observation.origin === 'station' ? '（合成测站观察）' : '')),
     e('p', {}, board.outcomes[row.review.result] + ' · ' + row.review.explanation),
     table('签发时使用的影像', ['图层', '配对细格', '平均变化', '观测信号'], [
       ['区域', statistics.overview.valid, statistics.overview.change, board.outcomes[statistics.overview.signal]],
